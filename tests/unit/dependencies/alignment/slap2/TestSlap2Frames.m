@@ -267,6 +267,89 @@ classdef TestSlap2Frames < matlab.unittest.TestCase
             testCase.verifyEqual(double(IM1(~isnan(IM1))), IMref(~isnan(IMref)), 'RelTol', 1e-6);
             testCase.verifyEqual(double(F1), Fref, 'RelTol', 1e-6);
         end
+
+        function testUnlitSamplesAreSkipped(testCase)
+            % samples that the line's x offset moves behind the DMD curtain
+            % count as invalid: pixels with only such samples are NaN with a
+            % weight of exactly 0, the others are the mean of their lit samples
+            [S2, cur] = testCase.makeCurtainData();
+            times = [10 30 31 50 77 100];
+            [IM, F] = slap2Frames(S2, [1 2], times, 4, Offsets = cur.off);
+            lines = zeros(testCase.totalLines, 2); map = [0 1; 1 0];
+            [IMref, Fref] = testCase.reference(S2, [1 2], times, 4, 'exp', lines, map, false, true, cur);
+            [IMraw, Fraw] = testCase.reference(S2, [1 2], times, 4, 'exp', lines, map);
+            testCase.verifyEqual(isnan(IM), isnan(single(IMref)));
+            testCase.verifyEqual(double(IM(~isnan(IM))), IMref(~isnan(IMref)), 'RelTol', 1e-6);
+            testCase.verifyEqual(double(F), Fref, 'RelTol', 1e-6);
+            % the curtain takes out some samples, all of some pixels, on both sides
+            changed = Fref ~= Fraw;
+            testCase.assertGreaterThan(nnz(changed), 0);
+            testCase.verifyGreaterThan(nnz(Fref == 0 & Fraw > 0), 0);
+            [~, cols] = find(reshape(changed, testCase.NC, []));
+            cols = mod(cols - 1, testCase.NR) + 1;
+            testCase.verifyTrue(any(cols <= 3) && any(cols >= testCase.NR - 2));
+            % the same with the lines exactly dtRead away left out, and for a pixel subset
+            [Num, Den, pix] = slap2FrameSums(S2, [2 1], times, 4, Boundary = 'exclusive', Offsets = cur.off);
+            [IMs, Fs] = testCase.toImage(Num, Den, pix, numel(times));
+            [IMsRef, FsRef] = testCase.reference(S2, [2 1], times, 4, 'exp', lines, map, true, true, cur);
+            testCase.verifyEqual(isnan(IMs), isnan(IMsRef));
+            testCase.verifyEqual(IMs(~isnan(IMs)), IMsRef(~isnan(IMsRef)), 'RelTol', 1e-9);
+            testCase.verifyEqual(Fs, FsRef, 'RelTol', 1e-9);
+            want = [1 2 12 13 24 60 61 72 119 120]';
+            [NumW, DenW, pixW] = slap2FrameSums(S2, [2 1], times, 4, Boundary = 'exclusive', Offsets = cur.off, Pixels = want);
+            [~, loc] = ismember(pixW, pix);
+            testCase.verifyEqual(NumW, Num(loc, :, :), 'RelTol', 1e-12);
+            testCase.verifyEqual(DenW, Den(loc, :, :), 'RelTol', 1e-12);
+        end
+
+        function testUnlitSamplesWithCompensation(testCase)
+            % compensation moves the lit samples; the curtain is applied at
+            % each sample's position on the DMD, before the move
+            [S2, cur] = testCase.makeCurtainData();
+            times = [10 30 31 50 77 100];
+            map = [0 1; 1 0];
+            IM = slap2Frames(S2, [1 2], times, 3, CompensateOnline = true, Offsets = cur.off, RefOffset = [0 0]);
+            IMref = testCase.reference(S2, [1 2], times, 3, 'exp', [cur.x cur.y], map, false, true, cur);
+            testCase.verifyEqual(isnan(IM), isnan(single(IMref)));
+            testCase.verifyEqual(double(IM(~isnan(IM))), IMref(~isnan(IMref)), 'RelTol', 1e-6);
+        end
+
+        function testCurtainOnlyWhereRecorded(testCase)
+            % without a curtain in the metadata, or with MaskUnlit false, all
+            % samples are used; the curtain is found in a cell array of
+            % devices too
+            [S2, cur] = testCase.makeCurtainData();
+            times = [10 30 31 50];
+            plain = slap2Frames(testCase.makeData(), [1 2], times, 4);
+            [Num, Den, pix] = slap2FrameSums(S2, [1 2], times, 4, Offsets = cur.off, MaskUnlit = false);
+            testCase.verifySameImage(single(testCase.toImage(Num, Den, pix, numel(times))), plain);
+            masked = slap2Frames(S2, [1 2], times, 4, Offsets = cur.off);
+            testCase.verifyNotEqual(isnan(masked), isnan(plain));
+            S2.hMultiDataFiles.metaData.machineConfiguration = num2cell(S2.hMultiDataFiles.metaData.machineConfiguration);
+            testCase.verifySameImage(slap2Frames(S2, [1 2], times, 4, Offsets = cur.off), masked);
+            S2.hMultiDataFiles.metaData.acquisitionPathName = 'Path2';
+            testCase.verifySameImage(slap2Frames(S2, [1 2], times, 4, Offsets = cur.off), plain);
+        end
+
+        function testUnlitFileReaderMatchesGetLineData(testCase)
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture).Folder;
+            [~, cur] = testCase.makeCurtainData();
+            S2 = testCase.makeDiskData(folder, true);
+            S2.hMultiDataFiles.metaData = cur.metaData;
+            times = [20 50 55 60 72 75 115];   % blocks span both files
+            args = {[2 1], times, 3, 'Offsets', cur.off};
+            [Nf, Df, pf] = slap2FrameSums(S2, args{:}, 'Reader', 'file');
+            [Ng, Dg, pg] = slap2FrameSums(S2, args{:}, 'Reader', 'getLineData');
+            testCase.verifyEqual(pf, pg);
+            testCase.verifyEqual(Nf, Ng);
+            testCase.verifyEqual(Df, Dg);
+            [IM, F] = testCase.toImage(Nf, Df, pf, numel(times));
+            [IMref, Fref] = testCase.reference(S2, [2 1], times, 3, 'exp', zeros(testCase.totalLines, 2), [0 1; 1 0], false, true, cur);
+            testCase.verifyEqual(isnan(IM), isnan(IMref));
+            testCase.verifyEqual(IM(~isnan(IM)), IMref(~isnan(IMref)), 'RelTol', 1e-9);
+            testCase.verifyEqual(F, Fref, 'RelTol', 1e-9);
+        end
     end
 
     methods (Access = private)
@@ -337,6 +420,32 @@ classdef TestSlap2Frames < matlab.unittest.TestCase
             S2 = struct('hMultiDataFiles', M);
         end
 
+        function [S2, cur] = makeCurtainData(testCase)
+            % makeData's recording with a DMD curtain in its metadata, and
+            % header offsets x in -1..2 and y in -1..1 that move pixels of the
+            % first and last columns behind it: the last lit column is 10 at
+            % the top row and 8 at the bottom one (the line shear), the first
+            % lit column 2 at the top and 1 at the bottom
+            S2 = testCase.makeData();
+            n = testCase.totalLines; NR = testCase.NR; NC = testCase.NC;
+            cur.curtain = [0; 9.5 / (NR - 1) + 1 / NR];
+            cur.shear = linspace(0.6, -0.6, NC)';
+            cur.x = mod(floor((0:n-1)' / 9), 4) - 1;
+            cur.y = mod(floor((0:n-1)' / 13), 3) - 1;
+            cur.off = testCase.offsets(cur.x, cur.y);
+            devices = struct('instanceName', {'DMD1', 'Path1'}, ...
+                'instanceClass', {'dabs.generic.ScannedDmd', 'slap2.AcquisitionPath'}, ...
+                'configuration', {struct('lineShear', cur.shear), ...
+                struct('hDmd', 'DMD1', 'dmdCurtain', cur.curtain)});
+            cur.metaData = struct('acquisitionPathName', 'Path1', 'machineConfiguration', devices(:));
+            S2.hMultiDataFiles.metaData = cur.metaData;
+        end
+
+        function verifySameImage(testCase, a, b)
+            testCase.verifyEqual(isnan(a), isnan(b));
+            testCase.verifyEqual(a(~isnan(a)), b(~isnan(b)), 'RelTol', 1e-6);
+        end
+
         function [IM, F] = toImage(testCase, Num, Den, pix, nF)
             % images (rows x cols x channels x frames) from slap2FrameSums' sums
             NR = testCase.NR; NC = testCase.NC; nCh = size(Num, 3);
@@ -348,11 +457,14 @@ classdef TestSlap2Frames < matlab.unittest.TestCase
             F = reshape(F, NC, NR, nF);
         end
 
-        function [IM, F] = reference(testCase, S2, channels, times, dt, kernel, xy, map, exclusive, mask)
+        function [IM, F] = reference(testCase, S2, channels, times, dt, kernel, xy, map, exclusive, mask, cur)
             % exclusive: leave out lines exactly dtRead away (getImages); mask:
-            % skip invalid samples (getImage)
+            % skip invalid samples (getImage); cur (makeCurtainData): also skip
+            % samples whose mirror, at the pixel moved by the line's header
+            % offsets, is behind the DMD curtain
             if nargin < 9, exclusive = false; end
             if nargin < 10, mask = true; end
+            if nargin < 11, cur = []; end
             M = S2.hMultiDataFiles; P = testCase.P; NR = testCase.NR; NC = testCase.NC; nPx = NR * NC;
             n = testCase.totalLines;
             IM = nan(NC, NR, numel(channels), numel(times)); F = zeros(NC, NR, numel(times));
@@ -374,6 +486,13 @@ classdef TestSlap2Frames < matlab.unittest.TestCase
                         shift = map * xy(l, :)';
                         for s = 1:numel(ids)
                             if ids(s) > nPx || (mask && d(s) <= double(intmin('int16'))), continue, end
+                            if ~isempty(cur)
+                                % the acquisition software's curtain mask, mirror by mirror
+                                m = mod(ids(s)-1, NR) + cur.x(l);
+                                rm = min(max(floor((ids(s)-1)/NR) + cur.y(l), 0), NC - 1);
+                                frac = m / (NR - 1) - cur.shear(rm + 1) / NR;
+                                if ~(frac >= cur.curtain(1) + 1 / NR && frac <= cur.curtain(2) - 1 / NR), continue, end
+                            end
                             r = floor((ids(s)-1)/NR) + 1 + shift(1); cc = mod(ids(s)-1, NR) + 1 + shift(2);
                             if r < 1 || r > NC || cc < 1 || cc > NR, continue, end
                             num(r, cc) = num(r, cc) + w(j) * d(s);
