@@ -314,6 +314,21 @@ classdef TestSlap2Frames < matlab.unittest.TestCase
             testCase.verifyEqual(double(IM(~isnan(IM))), IMref(~isnan(IMref)), 'RelTol', 1e-6);
         end
 
+        function testUnlitUsesDmdY(testCase)
+            % the shear follows the y on the DMD (Offsets.yEff) when given
+            [S2, cur] = testCase.makeCurtainData();
+            times = [10 30 31 50 77 100];
+            yEff = circshift(cur.y, -4);                  % switches 4 lines early
+            off = cur.off; off.yEff = int16(yEff);
+            IM = slap2Frames(S2, [1 2], times, 4, Offsets = off);
+            lines = zeros(testCase.totalLines, 2); map = [0 1; 1 0];
+            curD = cur; curD.y = yEff;
+            IMref = testCase.reference(S2, [1 2], times, 4, 'exp', lines, map, false, true, curD);
+            IMhdr = testCase.reference(S2, [1 2], times, 4, 'exp', lines, map, false, true, cur);
+            testCase.assertNotEqual(isnan(IMref), isnan(IMhdr));
+            testCase.verifySameImage(IM, single(IMref));
+        end
+
         function testCurtainOnlyWhereRecorded(testCase)
             % without a curtain in the metadata, or with MaskUnlit false, all
             % samples are used; the curtain is found in a cell array of

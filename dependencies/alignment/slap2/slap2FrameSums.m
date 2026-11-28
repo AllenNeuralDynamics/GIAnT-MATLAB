@@ -56,10 +56,13 @@ function [Num, Den, pix] = slap2FrameSums(S2, channels, times, dt, opts)
 %   invalid. They are found with the software's own mask, before it is rounded
 %   to DMD mask blocks: the mirror at 0-based column m and row r is lit when
 %   c1 + 1/NR <= m/(NR-1) - shear(r+1)/NR <= c2 - 1/NR, and a sample of the
-%   pixel at 0-based (row, col) on a line with header offsets (x, y) sits at
-%   m = col + x, r = row + y. The offsets are Offsets when it covers the
-%   frames' lines, and read with getLineOnlineOffsets otherwise. Recordings
-%   whose metadata do not record a curtain are formed as before.
+%   pixel at 0-based (row, col) on a line with online offsets (x, y) sits at
+%   m = col + x, r = row + y: the header's x, and the y on the DMD (yEff of
+%   getLineOnlineOffsets, which switches 2-6 lines before the header records
+%   it; the header's y if Offsets has no yEff). The offsets are Offsets when
+%   it covers the frames' lines, and read with getLineOnlineOffsets
+%   otherwise. Recordings whose metadata do not record a curtain are formed
+%   as before.
 %
 %   Each line index samples the same superpixels in every cycle, so for each
 %   line index the samples of all cycles in the request form a dense matrix
@@ -148,7 +151,8 @@ if ~isempty(unlit)
     if isempty(off) || ~coversLines(off, uLines)
         off = getLineOnlineOffsets(S2, Lines = [uLines(1) uLines(end)]);
     end
-    unlit.x = double(off.x(uLines(:))); unlit.y = double(off.y(uLines(:)));
+    yOn = off.y; if isfield(off, 'yEff'), yOn = off.yEff; end      % the y on the DMD
+    unlit.x = double(off.x(uLines(:))); unlit.y = double(yOn(uLines(:)));
 end
 
 %integer shift of each line's samples, as an index into the distinct shifts
