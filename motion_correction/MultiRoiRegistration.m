@@ -208,8 +208,16 @@ if comp.enabled
     %same output grid (SILo stacks trials by their top-left corner)
     [trimRows, trimCols] = rasterExtent(S2data);
 else
-    trimRows = find(~all(isnan(Y(:,:,1)),2), 1, 'first'):find(~all(isnan(Y(:,:,1)),2), 1, 'last');
-    trimCols = find(~all(isnan(Y(:,:,1)),1), 1, 'first'):find(~all(isnan(Y(:,:,1)),1), 1, 'last');
+    %the pixels sampled in the first frame. Samples taken behind the DMD
+    %curtain are left out of the frames (see slap2FrameSums) but count here,
+    %so that the window does not depend on the online offsets
+    Y1 = Y(:,:,1);
+    if spTypeFlag == 1 && hasLineData(S2data)
+        Y1 = slap2Frames(S2data, 1:numChannels, initFrames(1), ceil(dt), ZIdx = 1, MaskUnlit = false);
+        if params.isReVolt, Y1 = Y1(:,:,1); else, Y1 = sum(Y1, 3); end
+    end
+    trimRows = find(~all(isnan(Y1),2), 1, 'first'):find(~all(isnan(Y1),2), 1, 'last');
+    trimCols = find(~all(isnan(Y1),1), 1, 'first'):find(~all(isnan(Y1),1), 1, 'last');
 end
 Y = Y(trimRows, trimCols,:); freshness = freshness(trimRows, trimCols,:);
 sz = size(Y);

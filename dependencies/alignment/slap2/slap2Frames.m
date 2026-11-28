@@ -28,6 +28,8 @@ function [IM, freshness] = slap2Frames(S2, channels, times, dt, opts)
 %     Mapping           2x2 matrix taking a header offset difference [dx; dy]
 %                       to the [row; col] displacement applied to the samples.
 %                       Default: see defaultMapping below.
+%     MaskUnlit         true (default): samples taken behind the DMD curtain
+%                       count as invalid (see slap2FrameSums). false keeps them.
 %     Rows, Cols        image rows and columns to return (default: all).
 %     ZIdx              fast-z plane (default 1).
 %
@@ -47,6 +49,7 @@ arguments
     opts.SwitchTiming (1,:) char = 'dmd'
     opts.RefOffset double = []
     opts.Mapping double = []
+    opts.MaskUnlit (1,1) logical = true
     opts.Rows (1,:) double = []
     opts.Cols (1,:) double = []
     opts.ZIdx (1,1) double = 1
@@ -71,7 +74,7 @@ map = opts.Mapping;
 if isempty(map), map = defaultMapping(); end
 [Num, Den, pix] = slap2FrameSums(S2, channels, times, dt, Kernel = opts.Kernel, ...
     CompensateOnline = opts.CompensateOnline, Offsets = opts.Offsets, SwitchTiming = opts.SwitchTiming, ...
-    RefOffset = opts.RefOffset, ...
+    RefOffset = opts.RefOffset, MaskUnlit = opts.MaskUnlit, ...
     Mapping = map, Pixels = window, ZIdx = opts.ZIdx, Reader = opts.Reader);
 
 %place them in the window

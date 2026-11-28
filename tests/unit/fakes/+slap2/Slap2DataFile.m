@@ -19,8 +19,8 @@ classdef Slap2DataFile < dynamicprops
     %                      (hMultiDataFiles, see makeLineData), with known
     %                      tissue motion and a simulated online motion
     %                      correction, for code that reads lines and headers
-    %     linesPerCycle, lineMotion, updateEvery, invalidLines, invalidCols
-    %                    - see makeLineData
+    %     linesPerCycle, lineMotion, updateEvery, invalidLines, invalidCols,
+    %     curtain        - see makeLineData
 
     properties (Constant)
         LinePeriod_s = 1e-4
@@ -102,7 +102,7 @@ classdef Slap2DataFile < dynamicprops
                 'shiftAfterLine', Inf, 'shift', [0 0], 'failOnCall', Inf, ...
                 'firstLineTime', NaT, 'lineLevel', false, 'linesPerCycle', 20, ...
                 'lineMotion', struct('drift', [3 -2], 'amp', [1.8 1.5], 'period', [3200 2700]), ...
-                'updateEvery', 26, 'invalidLines', [], 'invalidCols', []);
+                'updateEvery', 26, 'invalidLines', [], 'invalidCols', [], 'curtain', []);
             sidecar = [filename '.fake.mat'];
             if isfile(sidecar)
                 s = load(sidecar, 'cfg');
@@ -128,7 +128,10 @@ classdef Slap2DataFile < dynamicprops
             % m_cols), times 10, divided by the channel number. On lines
             % invalidLines(1):invalidLines(2), the samples of DMD columns
             % invalidCols are intmin('int16') in every channel, as SLAP2 records
-            % samples it did not take.
+            % samples it did not take. With curtain ([c1 c2]), the metadata
+            % record it as the acquisition path's dmdCurtain (no line shear),
+            % and samples whose mirror (0-based column col - 1 + x, row r - 1 + y)
+            % is outside it are 0: the acquisition blanks those mirrors.
             P = cfg.linesPerCycle; nC = nLines / P;
             assert(nC == round(nC), 'lineLevel fakes need a whole number of cycles.');
             NC = cfg.frameSize(1); NR = cfg.frameSize(2); nCh = cfg.numChannels;
@@ -162,6 +165,10 @@ classdef Slap2DataFile < dynamicprops
                     id = double(spIDs{L}) + 1;
                     r = floor((id - 1) / NR) + 1; col = mod(id - 1, NR) + 1;
                     v = interp2(tc, tr, tex, col + x(li) - m(li, 2), r + yDmd(li) - m(li, 1), 'linear', 10);
+                    if ~isempty(cfg.curtain)
+                        frac = (col - 1 + x(li)) / (NR - 1);
+                        v(~(frac >= cfg.curtain(1) + 1 / NR & frac <= cfg.curtain(2) - 1 / NR)) = 0;
+                    end
                     bad = false(size(v));
                     if ~isempty(cfg.invalidLines) && li >= cfg.invalidLines(1) && li <= cfg.invalidLines(2)
                         bad = ismember(col, cfg.invalidCols);
@@ -183,6 +190,13 @@ classdef Slap2DataFile < dynamicprops
                 'fastZs', 0, 'lineFastZIdxs', ones(1, P), 'lineSuperPixelIDs', {spIDs}, ...
                 'lineHeaderIdxs', lineHeaderIdxs, 'lineDataStartIdxs', lineHeaderIdxs + hw, ...
                 'lineDataNumElements', nCh * nSp, 'hDataFiles', D);
+            if ~isempty(cfg.curtain)
+                devices = struct('instanceName', {'DMD1', 'Path1'}, ...
+                    'instanceClass', {'dabs.generic.ScannedDmd', 'slap2.AcquisitionPath'}, ...
+                    'configuration', {struct('lineShear', zeros(NC, 1)), ...
+                    struct('hDmd', 'DMD1', 'dmdCurtain', cfg.curtain(:))});
+                M.metaData = struct('acquisitionPathName', 'Path1', 'machineConfiguration', devices(:));
+            end
         end
 
         function tex = makeTexture(frameSize)
