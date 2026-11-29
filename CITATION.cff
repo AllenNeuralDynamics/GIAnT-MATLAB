@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: If you use this software, please cite it using the metadata below.
+message: "If you use this software, please cite the GIAnT preprint given under preferred-citation. For SLAP2 recordings, please also cite the SLAP2 preprint listed under references."
 title: "GIAnT: a Glutamate Imaging Analysis Toolbox"
 type: software
 authors:
@@ -41,13 +41,91 @@ keywords:
   - source extraction
   - motion correction
   - MATLAB
-# preferred-citation: fill in when the preprint is posted (DOI, year, journal/server)
-# preferred-citation:
-#   type: article
-#   title: "GIAnT: a Glutamate Imaging Analysis Toolbox"
-#   authors:
-#     - family-names: Xie
-#       given-names: Michael E.
-#     # ... same author list ...
-#   year: 2026
-#   doi: "10.xxxx/xxxxx"
+preferred-citation:
+  type: article
+  title: "GIAnT: a Glutamate Imaging Analysis Toolbox"
+  authors:
+    - family-names: Xie
+      given-names: "Michael E."
+    - family-names: Friedrich
+      given-names: "Johannes"
+    - family-names: Wirsching
+      given-names: "Elizabeth"
+    - family-names: Shibu
+      given-names: "Caleb Jones"
+    - family-names: Seyedolmohadesin
+      given-names: "Maedeh"
+    - family-names: Ouellette
+      given-names: "Naveen"
+    - family-names: Wang
+      given-names: "Tim"
+    - family-names: Svoboda
+      given-names: "Karel"
+    - family-names: Charles
+      given-names: "Adam S."
+    - family-names: Podgorski
+      given-names: "Kaspar"
+  journal: "bioRxiv"
+  year: 2026
+  doi: "10.64898/2026.08.07.743580"
+  url: "https://doi.org/10.64898/2026.08.07.743580"
+references:
+  - type: article
+    title: "Measuring neuronal input-output operations in vivo with random access projection microscopy"
+    authors:
+      - family-names: Xie
+        given-names: "M. E."
+      - family-names: Seyedolmohadesin
+        given-names: "M."
+      - family-names: He
+        given-names: "M."
+      - family-names: Li
+        given-names: "L."
+      - family-names: Hao
+        given-names: "Y. A."
+      - family-names: Flickinger
+        given-names: "D."
+      - family-names: Gibiser
+        given-names: "R."
+      - family-names: King
+        given-names: "J."
+      - family-names: Driessen
+        given-names: "K."
+      - family-names: Park
+        given-names: "J."
+      - family-names: Peene
+        given-names: "R. C."
+      - family-names: Loeffler
+        given-names: "H."
+      - family-names: Nguyen
+        given-names: "K."
+      - family-names: Tom
+        given-names: "M."
+      - family-names: Williford
+        given-names: "A."
+      - family-names: Swapp
+        given-names: "J."
+      - family-names: Tononi
+        given-names: "G."
+      - family-names: Cirelli
+        given-names: "C."
+      - family-names: Lin
+        given-names: "M. Z."
+      - family-names: Kimmel
+        given-names: "B. E."
+      - family-names: Glaser
+        given-names: "J."
+      - family-names: Golub
+        given-names: "M. D."
+      - family-names: Charles
+        given-names: "A. S."
+      - family-names: Svoboda
+        given-names: "K."
+      - family-names: Jaindl
+        given-names: "G."
+      - family-names: Podgorski
+        given-names: "K."
+    journal: "bioRxiv"
+    year: 2026
+    doi: "10.64898/2026.11.05.764682"
+    url: "https://doi.org/10.64898/2026.11.05.764682"

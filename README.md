@@ -567,7 +567,11 @@ At thresholds of 3, the test kept 87–100% of the sources in ROIs with strong a
 
 If you use GIAnT, please cite:
 
-> Xie, M. E., Friedrich, J., Wirsching, E., Shibu, C. J., Seyedolmohadesin, M., Ouellette, N., Wang, T., Svoboda, K., Charles, A. S., & Podgorski, K. *GIAnT: a Glutamate Imaging Analysis Toolbox*.
+> Xie, M. E., Friedrich, J., Wirsching, E., Shibu, C. J., Seyedolmohadesin, M., Ouellette, N., Wang, T., Svoboda, K., Charles, A. S., & Podgorski, K. (2026). *GIAnT: a Glutamate Imaging Analysis Toolbox*. bioRxiv. https://doi.org/10.64898/2026.08.07.743580
+
+For SLAP2 recordings, please also cite the microscope:
+
+> Xie, M. E., Seyedolmohadesin, M., He, M., Li, L., Hao, Y. A., Flickinger, D., Gibiser, R., King, J., Driessen, K., Park, J., Peene, R. C., Loeffler, H., Nguyen, K., Tom, M., Williford, A., Swapp, J., Tononi, G., Cirelli, C., Lin, M. Z., Kimmel, B. E., Glaser, J., Golub, M. D., Charles, A. S., Svoboda, K., Jaindl, G., & Podgorski, K. (2026). *Measuring neuronal input-output operations in vivo with random access projection microscopy*. bioRxiv. https://doi.org/10.64898/2026.11.05.764682
 
 Machine-readable citation metadata is in [`CITATION.cff`](CITATION.cff).
 
