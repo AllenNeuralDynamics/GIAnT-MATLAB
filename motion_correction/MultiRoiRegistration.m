@@ -525,7 +525,8 @@ if comp.enabled
     return
 end
 if spTypeFlag == 1 && hasLineData(S2data)
-    [IM, freshness] = slap2Frames(S2data, channel, frames, dt, ZIdx = zPlane);
+    off = []; if isfield(comp, 'offsets'), off = comp.offsets; end
+    [IM, freshness] = slap2Frames(S2data, channel, frames, dt, ZIdx = zPlane, Offsets = off);
     return
 end
 if spTypeFlag
@@ -539,18 +540,24 @@ function comp = setupCompensation(S2data, params, spTypeFlag, fnW, lines, dt)
 %whether and how to undo the online motion correction (params.compensateOnline):
 %only for raster frames of SLAP2 recordings, whose line headers hold the offsets.
 %Only the line headers of this trial's lines (plus the frames' kernel) are read.
-comp = struct('enabled', false);
+%For raster frames of SLAP2 recordings the offsets are read (once) also without
+%compensation: slap2Frames needs them to leave out the samples behind the DMD
+%curtain (see slap2FrameSums), and would otherwise read them for every frame.
+comp = struct('enabled', false, 'offsets', []);
+lineData = spTypeFlag == 1 && hasLineData(S2data);
+if lineData
+    margin = 2 * max(3 * ceil(dt), double(S2data.hMultiDataFiles.header.linesPerCycle)) + 8;
+    comp.offsets = getLineOnlineOffsets(S2data, Lines = [lines(1) - margin, lines(2) + margin]);
+end
 if ~isfield(params, 'compensateOnline') || ~params.compensateOnline
     return
 end
-if spTypeFlag ~= 1 || ~hasLineData(S2data)
+if ~lineData
     warning('MultiRoiRegistration:noCompensation', ...
         '%s: the online motion correction can only be undone for raster superpixels of SLAP2 recordings; registering without it.', fnW);
     return
 end
 comp.enabled = true;
-margin = 2 * max(3 * ceil(dt), double(S2data.hMultiDataFiles.header.linesPerCycle)) + 8;
-comp.offsets = getLineOnlineOffsets(S2data, Lines = [lines(1) - margin, lines(2) + margin]);
 comp.refOffset = comp.offsets.medianXY; %over the lines read
 comp.mapping = [0 1; 1 0]; %rows follow yOffset_pix, columns xOffset_pix
 fprintf('%s: undoing the online motion correction (%d x/y switches)\n', fnW, numel(comp.offsets.xySwitchLines));
