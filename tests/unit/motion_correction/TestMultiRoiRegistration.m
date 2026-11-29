@@ -175,6 +175,39 @@ classdef TestMultiRoiRegistration < matlab.unittest.TestCase
             testCase.verifyEqual(double(aK.slap2.trimRows), double(aU.slap2.trimRows));
         end
 
+        function testCurtainKeepsWindowAndBlanksStrip(testCase)
+            % a line-level recording whose online x offset moves the ROI's
+            % last column behind the DMD curtain when it is 1, as it is
+            % throughout the first initial frame: those samples get no
+            % weight, so the column is missing from part of the registered
+            % frames, but the window (the grid) is the one without the curtain
+            name = 'acq_DMD1-TRIAL000001.dat';
+            hi = testCase.RoiRows(end) - 1;                % last lit 0-based column at x = 0
+            nr = testCase.FrameSize(2);
+            curtain = [0, (hi + 0.5) / (nr - 1) + 1 / nr];
+            testCase.writeAcquisition(name, 'lineLevel', true);
+            testCase.writeTrialTable({name});
+            tt0 = testCase.runRegistration();
+            a0 = testCase.loadAlignmentData(tt0);
+            mov0 = h5read(testCase.mocoFile(tt0.motion_correction.fn_reg_ds{1}), '/data');
+            testCase.writeAcquisition(name, 'lineLevel', true, 'curtain', curtain);
+            tt = testCase.runRegistration('overwriteExisting', true);
+            a = testCase.loadAlignmentData(tt);
+            mov = h5read(testCase.mocoFile(tt.motion_correction.fn_reg_ds{1}), '/data');
+            off = getLineOnlineOffsets(slap2.Slap2DataFile(fullfile(testCase.DataDir, name)));
+            testCase.assertTrue(any(off.x == 1) && any(off.x < 1));
+            testCase.verifyEqual(double(a.slap2.trimRows(:)'), testCase.RoiRows);
+            testCase.verifyEqual(double(a.slap2.trimCols(:)'), testCase.RoiRows);
+            testCase.verifyEqual(double(a.slap2.trimCols), double(a0.slap2.trimCols));
+            testCase.verifyEqual(double(a.slap2.unlitMasked), 1);   % raster frames from line data
+            % the ROI's last column, in the registered grid (padded by maxshift)
+            c = numel(testCase.RoiRows) + testCase.MaxShift;
+            rows = testCase.MaxShift + (1:numel(testCase.RoiRows));
+            gone = mean(isnan(mov(rows, c, :)), 3);
+            gone0 = mean(isnan(mov0(rows, c, :)), 3);
+            testCase.verifyGreaterThan(mean(gone), mean(gone0) + 0.05);   % 0.64 vs 0.55: the edge column moves with the motion
+        end
+
         function testRecNegErrForShortRecording(testCase)
             % A recording shorter than one 10 s chunk still gets a
             % reconstruction error for every frame (it used to get none).

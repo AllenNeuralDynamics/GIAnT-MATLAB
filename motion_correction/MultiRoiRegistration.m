@@ -208,8 +208,16 @@ if comp.enabled
     %same output grid (SILo stacks trials by their top-left corner)
     [trimRows, trimCols] = rasterExtent(S2data);
 else
-    trimRows = find(~all(isnan(Y(:,:,1)),2), 1, 'first'):find(~all(isnan(Y(:,:,1)),2), 1, 'last');
-    trimCols = find(~all(isnan(Y(:,:,1)),1), 1, 'first'):find(~all(isnan(Y(:,:,1)),1), 1, 'last');
+    %the pixels sampled in the first frame. Samples taken behind the DMD
+    %curtain are left out of the frames (see slap2FrameSums) but count here,
+    %so that the window does not depend on the online offsets
+    Y1 = Y(:,:,1);
+    if spTypeFlag == 1 && hasLineData(S2data)
+        Y1 = slap2Frames(S2data, 1:numChannels, initFrames(1), ceil(dt), ZIdx = 1, MaskUnlit = false);
+        if params.isReVolt, Y1 = Y1(:,:,1); else, Y1 = sum(Y1, 3); end
+    end
+    trimRows = find(~all(isnan(Y1),2), 1, 'first'):find(~all(isnan(Y1),2), 1, 'last');
+    trimCols = find(~all(isnan(Y1),1), 1, 'first'):find(~all(isnan(Y1),1), 1, 'last');
 end
 Y = Y(trimRows, trimCols,:); freshness = freshness(trimRows, trimCols,:);
 sz = size(Y);
@@ -453,6 +461,10 @@ aData.trimRows = trimRows; %used to remap images from the datafile into the spac
 aData.trimCols = trimCols;%used to remap images from the datafile into the space of the saved tiffs
 aData.viewC = viewC;%used to remap images from the datafile into the space of the saved tiffs
 aData.viewR = viewR;%used to remap images from the datafile into the space of the saved tiffs
+%whether the frames left out samples taken behind the DMD curtain (slap2Frames;
+%see slap2FrameSums): readers that form frames from the raw samples again,
+%such as summary statistics, can then form them the same way
+aData.unlitMasked = int8(spTypeFlag == 1 && hasLineData(S2data));
 %EXAMPLE CODE
 %  Y = S2data.getImage(channel, lineTime, deltaTime, zPos);
 %  Ytrimmed = Y(aData.trimRows, aData.trimCols);
@@ -485,6 +497,7 @@ toSave.slap2.onlineMotionXshift = aData.onlineXshift;
 toSave.slap2.onlineMotionYshift = aData.onlineYshift;
 toSave.slap2.onlineMotionZshift = aData.onlineZshift;
 toSave.slap2.onlineCompensation = compensationRecord(comp, DSref);
+toSave.slap2.unlitMasked = aData.unlitMasked;
 if isfield(aData, 'motionDSz')
     toSave.motionDSz = aData.motionDSz;
 end
@@ -512,7 +525,8 @@ if comp.enabled
     return
 end
 if spTypeFlag == 1 && hasLineData(S2data)
-    [IM, freshness] = slap2Frames(S2data, channel, frames, dt, ZIdx = zPlane);
+    off = []; if isfield(comp, 'offsets'), off = comp.offsets; end
+    [IM, freshness] = slap2Frames(S2data, channel, frames, dt, ZIdx = zPlane, Offsets = off);
     return
 end
 if spTypeFlag
@@ -526,18 +540,24 @@ function comp = setupCompensation(S2data, params, spTypeFlag, fnW, lines, dt)
 %whether and how to undo the online motion correction (params.compensateOnline):
 %only for raster frames of SLAP2 recordings, whose line headers hold the offsets.
 %Only the line headers of this trial's lines (plus the frames' kernel) are read.
-comp = struct('enabled', false);
+%For raster frames of SLAP2 recordings the offsets are read (once) also without
+%compensation: slap2Frames needs them to leave out the samples behind the DMD
+%curtain (see slap2FrameSums), and would otherwise read them for every frame.
+comp = struct('enabled', false, 'offsets', []);
+lineData = spTypeFlag == 1 && hasLineData(S2data);
+if lineData
+    margin = 2 * max(3 * ceil(dt), double(S2data.hMultiDataFiles.header.linesPerCycle)) + 8;
+    comp.offsets = getLineOnlineOffsets(S2data, Lines = [lines(1) - margin, lines(2) + margin]);
+end
 if ~isfield(params, 'compensateOnline') || ~params.compensateOnline
     return
 end
-if spTypeFlag ~= 1 || ~hasLineData(S2data)
+if ~lineData
     warning('MultiRoiRegistration:noCompensation', ...
         '%s: the online motion correction can only be undone for raster superpixels of SLAP2 recordings; registering without it.', fnW);
     return
 end
 comp.enabled = true;
-margin = 2 * max(3 * ceil(dt), double(S2data.hMultiDataFiles.header.linesPerCycle)) + 8;
-comp.offsets = getLineOnlineOffsets(S2data, Lines = [lines(1) - margin, lines(2) + margin]);
 comp.refOffset = comp.offsets.medianXY; %over the lines read
 comp.mapping = [0 1; 1 0]; %rows follow yOffset_pix, columns xOffset_pix
 fprintf('%s: undoing the online motion correction (%d x/y switches)\n', fnW, numel(comp.offsets.xySwitchLines));

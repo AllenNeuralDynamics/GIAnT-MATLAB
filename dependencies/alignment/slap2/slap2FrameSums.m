@@ -21,6 +21,9 @@ function [Num, Den, pix] = slap2FrameSums(S2, channels, times, dt, opts)
 %     MaskInvalid       true (default) skips samples <= intmin('int16'), as
 %                       getImage does; Den is then per channel. false sums them,
 %                       as getImages does, and Den is nPix x nF.
+%     MaskUnlit         true (default) also skips the samples taken behind the
+%                       DMD curtain (see below), with MaskInvalid. false keeps
+%                       them, as getImage does.
 %     CompensateOnline  false (default). true moves each line's samples by the
 %                       integer DMD offset that the online motion correction had
 %                       applied to that line, relative to RefOffset, so that all
@@ -42,6 +45,25 @@ function [Num, Den, pix] = slap2FrameSums(S2, channels, times, dt, opts)
 %                       is then the subset of these that is sampled.
 %     ZIdx              fast-z plane (default 1).
 %
+%   Samples behind the DMD curtain: the acquisition software blanks the DMD
+%   mirrors outside the acquisition path's curtain (dmdCurtain in the
+%   metadata's machineConfiguration, fractions of the DMD width, sheared per
+%   DMD row by the DMD's lineShear). The blanking is fixed on the DMD, while
+%   the online motion correction moves the pattern by each line's offsets,
+%   and the DMD has no motion padding in x. A raster superpixel that the x
+%   offset moves behind the curtain is still sampled but receives no light:
+%   its samples are valid and near 0. With MaskUnlit, such samples count as
+%   invalid. They are found with the software's own mask, before it is rounded
+%   to DMD mask blocks: the mirror at 0-based column m and row r is lit when
+%   c1 + 1/NR <= m/(NR-1) - shear(r+1)/NR <= c2 - 1/NR, and a sample of the
+%   pixel at 0-based (row, col) on a line with online offsets (x, y) sits at
+%   m = col + x, r = row + y: the header's x, and the y on the DMD (yEff of
+%   getLineOnlineOffsets, which switches 2-6 lines before the header records
+%   it; the header's y if Offsets has no yEff). The offsets are Offsets when
+%   it covers the frames' lines, and read with getLineOnlineOffsets
+%   otherwise. Recordings whose metadata do not record a curtain are formed
+%   as before.
+%
 %   Each line index samples the same superpixels in every cycle, so for each
 %   line index the samples of all cycles in the request form a dense matrix
 %   (superpixels x lines). One product with that line index's kernel weights
@@ -59,6 +81,7 @@ arguments
     opts.Kernel (1,:) char {mustBeMember(opts.Kernel, {'exp', 'cycle'})} = 'exp'
     opts.Boundary (1,:) char {mustBeMember(opts.Boundary, {'inclusive', 'exclusive'})} = 'inclusive'
     opts.MaskInvalid (1,1) logical = true
+    opts.MaskUnlit (1,1) logical = true
     opts.CompensateOnline (1,1) logical = false
     opts.Offsets = []
     opts.SwitchTiming (1,:) char {mustBeMember(opts.SwitchTiming, {'dmd', 'header'})} = 'dmd'
@@ -117,6 +140,20 @@ li = mod(uLines(:) - 1, P) + 1; ci = floor((uLines(:) - 1) / P) + 1;
 
 tbl = slotTable(M, P, NR, nPx);
 nSlots = tbl.nSlots; nSlotL = tbl.nSlotL; slotStart = tbl.slotStart;
+
+%the DMD curtain and the offsets of the lines, to find the samples behind it
+unlit = [];
+if opts.MaskUnlit && opts.MaskInvalid
+    unlit = dmdCurtain(M, NR, NC);
+end
+if ~isempty(unlit)
+    off = opts.Offsets;
+    if isempty(off) || ~coversLines(off, uLines)
+        off = getLineOnlineOffsets(S2, Lines = [uLines(1) uLines(end)]);
+    end
+    yOn = off.y; if isfield(off, 'yEff'), yOn = off.yEff; end      % the y on the DMD
+    unlit.x = double(off.x(uLines(:))); unlit.y = double(yOn(uLines(:)));
+end
 
 %integer shift of each line's samples, as an index into the distinct shifts
 shifts = [0 0]; shiftIdx = ones(nU, 1);
@@ -236,14 +273,20 @@ for s = 1:nS
         if translate
             rowsY = slotStart(L) + (1:nSlotL(L))';
             sel = tbl.slotSel{L};
+            slots = rowsY;
         else
             within = find(pos(slotStart(L) + (1:nSlotL(L))) > 0);
             rowsY = pos(slotStart(L) + within);
             sel = tbl.slotSel{L}(within);
+            slots = slotStart(L) + within;
         end
         if isempty(sel), continue, end
         if ~useFile
             X = cat(3, ld{members});                                   % superpixels x channels x lines
+        end
+        dark = [];                                                     % slots x lines behind the curtain
+        if ~isempty(unlit)
+            dark = unlitSamples(unlit, tbl.r0(slots), tbl.c0(slots), members, NR, NC);
         end
         for k = 1:nCh
             if useFile
@@ -251,6 +294,7 @@ for s = 1:nS
             else
                 Dk = double(reshape(X(sel, chCols(k), :), numel(sel), []));
             end
+            if ~isempty(dark), Dk(dark) = invalid; end
             if opts.MaskInvalid
                 bad = Dk <= invalid;
                 if any(bad(:))
@@ -325,6 +369,88 @@ tbl.G0 = sparse(tbl.Q0, (1:tbl.nSlots)', 1, nPix0, tbl.nSlots);
 tbl.Cs0 = sparse(tbl.Q0, tbl.slotLine, 1, nPix0, P);
 if ~isempty(key)
     cache = struct('key', key, 'tbl', tbl);
+end
+end
+
+function c = dmdCurtain(M, NR, NC)
+% the acquisition path's curtain ([c1; c2], fractions of the DMD width) and
+% its DMD's line shear (NC x 1, zeros if not recorded) from the metadata, and
+% the columns lo:hi lit in every DMD row; empty if no curtain is recorded
+c = [];
+if ~(isprop(M, 'metaData') || isfield(M, 'metaData')), return, end
+md = M.metaData;
+if ~isstruct(md) || ~isfield(md, 'machineConfiguration') || ~isfield(md, 'acquisitionPathName')
+    return
+end
+devices = md.machineConfiguration;
+if ~iscell(devices), devices = num2cell(devices); end
+pathCfg = deviceConfig(devices, char(md.acquisitionPathName));
+if ~isstruct(pathCfg) || ~isfield(pathCfg, 'dmdCurtain'), return, end
+curtain = double(pathCfg.dmdCurtain(:));
+if numel(curtain) ~= 2 || ~all(isfinite(curtain)), return, end
+shear = zeros(NC, 1);
+if isfield(pathCfg, 'hDmd')
+    dmdCfg = deviceConfig(devices, char(pathCfg.hDmd));
+    if isstruct(dmdCfg) && isfield(dmdCfg, 'lineShear')
+        s = double(dmdCfg.lineShear(:));
+        if numel(s) == NC && all(isfinite(s)), shear = s; end
+    end
+end
+c = struct('curtain', curtain, 'shear', shear);
+% a slot whose columns stay within lo:hi at its lines' extreme x offsets is
+% lit throughout (each row's lit columns are an interval)
+lit = litMirrors(c, (0:NC-1)', 0:NR-1, NR, NC);
+if all(any(lit, 2))
+    [~, first] = max(lit, [], 2);
+    [~, last] = max(fliplr(lit), [], 2);
+    c.lo = max(first) - 1; c.hi = NR - max(last);
+else   % a row without lit mirrors: test every slot
+    c.lo = NR; c.hi = -1;
+end
+end
+
+function cfg = deviceConfig(devices, name)
+% the configuration of the machineConfiguration entry named name ([] if none)
+cfg = [];
+for k = 1:numel(devices)
+    e = devices{k};
+    if isstruct(e) && isfield(e, 'instanceName') && isfield(e, 'configuration') ...
+            && strcmp(char(e.instanceName), name)
+        cfg = e.configuration;
+        return
+    end
+end
+end
+
+function lit = litMirrors(c, r, m, NR, NC)
+% whether the curtain leaves the mirrors at 0-based rows r and columns m
+% (implicitly expanded) lit; rows outside the DMD take the nearest row's shear
+r = min(max(r, 0), NC - 1);
+shear = reshape(c.shear(r + 1), size(r));   % a vector index takes the shape of c.shear
+frac = m / (NR - 1) - shear / NR;
+lit = frac >= c.curtain(1) + 1 / NR & frac <= c.curtain(2) - 1 / NR;
+end
+
+function dark = unlitSamples(c, r0, c0, members, NR, NC)
+% slots (1-based image rows r0 and columns c0) x lines (indices into the
+% lines of c.x/c.y): true where the line's offsets put the slot's mirror
+% behind the curtain; empty if there is none
+dark = [];
+xs = c.x(members)'; ys = c.y(members)';
+r0 = r0(:); c0 = c0(:);
+near = find(c0 - 1 + min(xs) < c.lo | c0 - 1 + max(xs) > c.hi);
+if isempty(near), return, end
+lit = litMirrors(c, r0(near) - 1 + ys, c0(near) - 1 + xs, NR, NC);
+if all(lit(:)), return, end
+dark = false(numel(r0), numel(members));
+dark(near, :) = ~lit;
+end
+
+function tf = coversLines(off, lines)
+% whether the offsets off (getLineOnlineOffsets) are exact on lines
+tf = isfield(off, 'x') && isfield(off, 'y') && numel(off.x) >= lines(end) && numel(off.y) >= lines(end);
+if tf && isfield(off, 'linesRead')
+    tf = off.linesRead(1) <= lines(1) && off.linesRead(2) >= lines(end);
 end
 end
 
