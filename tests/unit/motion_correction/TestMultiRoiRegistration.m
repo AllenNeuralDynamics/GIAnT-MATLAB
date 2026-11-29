@@ -199,6 +199,7 @@ classdef TestMultiRoiRegistration < matlab.unittest.TestCase
             testCase.verifyEqual(double(a.slap2.trimRows(:)'), testCase.RoiRows);
             testCase.verifyEqual(double(a.slap2.trimCols(:)'), testCase.RoiRows);
             testCase.verifyEqual(double(a.slap2.trimCols), double(a0.slap2.trimCols));
+            testCase.verifyEqual(double(a.slap2.unlitMasked), 1);   % raster frames from line data
             % the ROI's last column, in the registered grid (padded by maxshift)
             c = numel(testCase.RoiRows) + testCase.MaxShift;
             rows = testCase.MaxShift + (1:numel(testCase.RoiRows));

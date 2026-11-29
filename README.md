@@ -167,6 +167,7 @@ The motion correction scripts save out a H5 file ending in `_ALIGNMENTDATA.h5` t
     ├ 🖼️ viewR             (MultiRoiRegistration only)
     ├ 🔢 trimRows          (MultiRoiRegistration only)
     ├ 🔢 trimCols          (MultiRoiRegistration only)
+    ├ ☑️ unlitMasked       (MultiRoiRegistration only)
     └ 📁 onlineCompensation (MultiRoiRegistration only)
        ├ ☑️ enabled
        ├ 🔢 refOffset       (when enabled)
@@ -375,6 +376,7 @@ Top-level fields written by **all three** motion correction scripts: `numChannel
 | `slap2/onlineMotionXshift` | 1 x nDSframes | numeric | Online motion-correction X shift from the microscope |
 | `slap2/onlineMotionYshift` | 1 x nDSframes | numeric | Online motion-correction Y shift from the microscope |
 | `slap2/onlineMotionZshift` | 1 x nDSframes | numeric | Online motion-correction Z shift from the microscope |
+| `slap2/unlitMasked` | 1 x 1 | bool | (MultiRoiRegistration only) Whether the frames left out the samples taken behind the DMD curtain (raster frames from line data; see `slap2FrameSums`). Missing in files registered before this was introduced, whose frames kept them |
 | `slap2/onlineCompensation/enabled` | 1 x 1 | bool | (MultiRoiRegistration only) Whether registration undid the online motion correction line by line (`compensateOnline`). The fields below are written only when it did |
 | `slap2/onlineCompensation/frameRefX`, `frameRefY` | 1 x nDSframes | integer | Each DS frame's own online offset (kernel-weighted mean over its lines, rounded). Every line of the frame was moved by its online offset relative to this, so the frame is in the DMD coordinates of the uncompensated frame without mixing offsets, and `motionDSr`/`motionDSc` keep their meaning |
 | `slap2/onlineCompensation/refOffset` | 1 x 2 | integer | Reference offset [x y] (the trial's median). The continuous tissue motion relative to this offset's frame is `motionDS` + `mapping` · ([`frameRefX`; `frameRefY`] − `refOffset`′) |

@@ -461,6 +461,10 @@ aData.trimRows = trimRows; %used to remap images from the datafile into the spac
 aData.trimCols = trimCols;%used to remap images from the datafile into the space of the saved tiffs
 aData.viewC = viewC;%used to remap images from the datafile into the space of the saved tiffs
 aData.viewR = viewR;%used to remap images from the datafile into the space of the saved tiffs
+%whether the frames left out samples taken behind the DMD curtain (slap2Frames;
+%see slap2FrameSums): readers that form frames from the raw samples again,
+%such as summary statistics, can then form them the same way
+aData.unlitMasked = int8(spTypeFlag == 1 && hasLineData(S2data));
 %EXAMPLE CODE
 %  Y = S2data.getImage(channel, lineTime, deltaTime, zPos);
 %  Ytrimmed = Y(aData.trimRows, aData.trimCols);
@@ -493,6 +497,7 @@ toSave.slap2.onlineMotionXshift = aData.onlineXshift;
 toSave.slap2.onlineMotionYshift = aData.onlineYshift;
 toSave.slap2.onlineMotionZshift = aData.onlineZshift;
 toSave.slap2.onlineCompensation = compensationRecord(comp, DSref);
+toSave.slap2.unlitMasked = aData.unlitMasked;
 if isfield(aData, 'motionDSz')
     toSave.motionDSz = aData.motionDSz;
 end
