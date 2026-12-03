@@ -1,4 +1,4 @@
-name: Code Ocean integration
+name: Code Ocean Integration
 
 # Runs pull-request code in Code Ocean, never on the runner. A maintainer adds the
 # `run-integration-test` label to approve each run; the label is removed when the run starts,
@@ -10,7 +10,7 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      test_commit:
+      commit:
         description: Commit to test
         required: true
 
@@ -20,7 +20,7 @@ permissions:
   statuses: write
 
 concurrency:
-  group: co-integration-${{ github.event.pull_request.number || inputs.test_commit }}
+  group: co-integration-${{ github.event.pull_request.number || inputs.commit }}
   cancel-in-progress: true
 
 env:
@@ -31,7 +31,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-integration-test'
     runs-on: ubuntu-latest
     env:
-      TEST_COMMIT: ${{ github.event.pull_request.head.sha || inputs.test_commit }}
+      TEST_COMMIT: ${{ github.event.pull_request.head.sha || inputs.commit }}
       GH_TOKEN: ${{ github.token }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
@@ -48,9 +48,10 @@ jobs:
   code_ocean:
     name: Run CO Workflow
     needs: prepare_run
-    uses: AllenNeuralDynamics/.github/.github/workflows/run-co-integration.yml@feat/co-integration-test-workflow
+    uses: AllenNeuralDynamics/.github/.github/workflows/run-co-integration.yml@main
     with:
-      test_commit:  ${{ github.event.pull_request.head.sha || inputs.test_commit }}
+      commit:  ${{ github.event.pull_request.head.sha || inputs.commit }}
+      commit_param: test_commit
       co_capsule_id: ${{ vars.CO_INTEGRATION_TEST_CAPSULE_ID }}
       co_data_asset_ids: ${{ vars.CO_TEST_DATA_ASSET_IDS }}
       cancel_on_failure: true
@@ -65,7 +66,7 @@ jobs:
     env:
       JOB_STATUS: ${{ needs.code_ocean.result }}
       GH_TOKEN: ${{ github.token }}
-      TEST_COMMIT: ${{ github.event.pull_request.head.sha || inputs.test_commit }}
+      TEST_COMMIT: ${{ github.event.pull_request.head.sha || inputs.commit }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Set final status
