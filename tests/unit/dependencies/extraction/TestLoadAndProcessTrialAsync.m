@@ -72,6 +72,25 @@ classdef TestLoadAndProcessTrialAsync < matlab.unittest.TestCase
             testCase.verifyEqual(peaks.row, 2);
         end
 
+        function testKeepsTrialEdges(testCase)
+            % a positive recNegErr without motion events: with zero padding
+            % the 4 s median fell toward zero at the trial ends (here, as the
+            % trial is shorter than the window, everywhere) and every frame
+            % was discarded
+            rng(4);
+            nFrames = size(testCase.Movie, 4);
+            aData = struct('alignHz', testCase.AlignHz, ...
+                'recNegErr', 0.05 + 0.002*randn(1, nFrames), ...
+                'slap2', struct('varFacDS', testCase.VarFactors));
+            saveStructToH5(aData, fullfile(testCase.Dr, 'E1T1DMD1_ALIGNMENTDATA.h5'));
+
+            [~, ~, ~, ~, discardFrames] = loadAndProcessTrialAsync( ...
+                testCase.Dr, testCase.Fn, 2, testCase.Params);
+
+            testCase.verifyEqual(find(discardFrames(:))', 1:2, ...
+                'only the first 0.1 s is discarded');
+        end
+
         function testRetriesWithEdgesExcluded(testCase)
             setappdata(groot, 'localizeFailures', 1);
 
