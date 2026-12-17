@@ -77,7 +77,10 @@ function [IM, vIM, meanIM, aData, discardFrames, halfIMs, params] = loadTrial(mo
     nInitFrames = ceil(params.discardInitial_s * params.alignHz); %initial frames to discard
 
     %discard motion frames
-    tmp = aData.recNegErr(:)- medfilt1(aData.recNegErr(:), round(4*params.alignHz)); %smoothExp(aData.recNegErr(:),'movmedian', ceil(2/(aData.frametime*aData.dsFac))); %-smoothdata(aData.aRankCorrDS,2, 'movmedian', ceil(2/aData.frametime));
+    % the 4 s median's window is cut at the trial ends ('truncate'); medfilt1's default
+    % zero padding (until December 2026) pulled it toward zero within 2 s of either end,
+    % so most discarded frames lay there
+    tmp = aData.recNegErr(:)- medfilt1(aData.recNegErr(:), round(4*params.alignHz), 'truncate'); %smoothExp(aData.recNegErr(:),'movmedian', ceil(2/(aData.frametime*aData.dsFac))); %-smoothdata(aData.aRankCorrDS,2, 'movmedian', ceil(2/aData.frametime));
     tmp = -tmp./(min(-0.005, prctile(tmp,5))); %normalize to the median-to-5th prctile interval, or 0.5% of intensity, whichever is larger
     thresh = params.motionThresh; %decrease thresh to be more stringent on motion correction
     window = 2*ceil(0.025*params.alignHz)+1;% a window in time to censor aronud motion events, ~50 milliseconds;
