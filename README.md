@@ -71,11 +71,11 @@ SILo;                                     % or SILo(pathToTrialTable)  % isSLAP2
    - **`BandRegistration`** — band-scan SLAP2  
    Requires a SLAP2 reader and Fast_Tiff_Write on the path (NoRMCorre is not used on these paths).
 3. **Optional: `annotateROIs`** — uses post-acquisition annotations from `postAcquisitionAnnotation` if present (see [Post-acquisition annotations](#post-acquisition-annotations-slap2))
-4. **`SILo`** — in the parameter GUI, set **`isSLAP2`** to `true`.
+4. **`SILo`** — in the parameter GUI, set **`isSLAP2`** to `true`. `SILo` extracts sources from `MultiRoiRegistration` output only: its trial loader censors motion frames with `recNegErr`, which `BandRegistration` does not write.
 
 ```matlab
 buildTrialTableSLAP2;
-MultiRoiRegistration;   % or BandRegistration
+MultiRoiRegistration;   % SILo cannot use BandRegistration output (step 4)
 % annotateROIs;
 SILo;                   % isSLAP2 = true
 ```
